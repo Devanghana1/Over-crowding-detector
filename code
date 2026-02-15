@@ -1,0 +1,153 @@
+
+#include <U8g2lib.h>
+
+// ---------- SOFTWARE I2C OLED ----------
+U8G2_SSD1306_128X64_NONAME_F_SW_I2C u8g2(
+  U8G2_R0,
+  /* clock=*/ 9,
+  /* data=*/ 8,
+  /* reset=*/ U8X8_PIN_NONE
+);
+
+// -------- PIN DEFINITIONS --------
+#define IR_ENTRY 4
+#define IR_EXIT 5
+
+#define GREEN 25
+#define YELLOW 21
+#define RED 19
+#define BUZZER 0
+
+// -------- VARIABLES --------
+int entryCount = 0;
+int exitCount = 0;
+int occupancy = 0;
+
+int lastEntryState = LOW;
+int lastExitState = LOW;
+
+int safeLimit = 5;
+int warningLimit = 10;
+
+void setup()
+{
+  pinMode(IR_ENTRY, INPUT);
+  pinMode(IR_EXIT, INPUT);
+
+  pinMode(GREEN, OUTPUT);
+  pinMode(YELLOW, OUTPUT);
+  pinMode(RED, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
+
+  Serial.begin(115200);
+
+  u8g2.begin();
+}
+
+void loop()
+{
+  int entryState = digitalRead(IR_ENTRY);
+  int exitState = digitalRead(IR_EXIT);
+
+  if (entryState == HIGH && lastEntryState == LOW)
+  {
+    entryCount++;
+    occupancy++;
+    delay(300);
+  }
+
+  if (exitState == HIGH && lastExitState == LOW)
+  {
+    if (occupancy > 0)
+    {
+      exitCount++;
+      occupancy--;
+    }
+    delay(300);
+  }
+
+  lastEntryState = entryState;
+  lastExitState = exitState;
+
+  updateStatus();
+}
+
+void updateStatus()
+{
+  int difference = entryCount - exitCount;
+  String statusText = "";
+
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_6x10_tf);
+
+  u8g2.setCursor(0, 10);
+  u8g2.print("Entry: ");
+  u8g2.print(entryCount);
+
+  u8g2.setCursor(0, 20);
+  u8g2.print("Exit : ");
+  u8g2.print(exitCount);
+
+  u8g2.setCursor(0, 30);
+  u8g2.print("Diff: ");
+  u8g2.print(difference);
+
+  if (difference > 15)
+  {
+    digitalWrite(GREEN, LOW);
+    digitalWrite(YELLOW, LOW);
+    digitalWrite(RED, HIGH);
+    digitalWrite(BUZZER, HIGH);
+
+    statusText = "DANGER";
+  }
+  else if (difference > 10)
+  {
+    digitalWrite(GREEN, LOW);
+    digitalWrite(YELLOW, HIGH);
+    digitalWrite(RED, LOW);
+    digitalWrite(BUZZER, LOW);
+
+    statusText = "WARNING";
+  }
+  else if (difference > 5)
+  {
+    digitalWrite(GREEN, HIGH);
+    digitalWrite(YELLOW, LOW);
+    digitalWrite(RED, LOW);
+    digitalWrite(BUZZER, LOW);
+
+    statusText = "CAUTION";
+  }
+  else
+  {
+    digitalWrite(GREEN, HIGH);
+    digitalWrite(YELLOW, LOW);
+    digitalWrite(RED, LOW);
+    digitalWrite(BUZZER, LOW);
+
+    statusText = "NORMAL";
+  }
+
+  // OLED Big Text
+  u8g2.setFont(u8g2_font_logisoso16_tf);
+  u8g2.setCursor(0, 60);
+  u8g2.print(statusText);
+
+  u8g2.sendBuffer();
+
+  // -------- SERIAL MONITOR OUTPUT --------
+  Serial.println("=================================");
+  Serial.print("Entry Count : ");
+  Serial.println(entryCount);
+
+  Serial.print("Exit Count  : ");
+  Serial.println(exitCount);
+
+  Serial.print("Difference  : ");
+  Serial.println(difference);
+
+  Serial.print("Status      : ");
+  Serial.println(statusText);
+  Serial.println("=================================");
+}
